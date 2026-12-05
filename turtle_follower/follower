@@ -1,0 +1,83 @@
+import rclpy
+import math
+from rclpy.node import Node
+from turtlesim.msg import Pose
+from geometry_msgs.msg import Twist
+
+
+class TurtleFollower(Node):
+
+    def __init__(self):
+        super().__init__('turtle_follower')
+
+        self.turtle1_pose = None
+        self.turtle2_pose = None
+
+        self.sub1 = self.create_subscription(
+            Pose, '/turtle1/pose', self.turtle1_callback, 10)
+
+        self.sub2 = self.create_subscription(
+            Pose, '/turtle2/pose', self.turtle2_callback, 10)
+
+        self.publisher = self.create_publisher(
+            Twist, '/turtle2/cmd_vel', 10)
+
+        self.timer = self.create_timer(0.05, self.follow_turtle)
+
+    def turtle1_callback(self, msg):
+        self.turtle1_pose = msg
+
+    def turtle2_callback(self, msg):
+        self.turtle2_pose = msg
+
+    def follow_turtle(self):
+
+        if self.turtle1_pose is None or self.turtle2_pose is None:
+            return
+
+        x1 = self.turtle1_pose.x
+        y1 = self.turtle1_pose.y
+
+        x2 = self.turtle2_pose.x
+        y2 = self.turtle2_pose.y
+
+        distance = math.sqrt((x1 - x2)**2 + (y1 - y2)**2)
+
+        angle = math.atan2(y1 - y2, x1 - x2)
+
+        angle_error = angle - self.turtle2_pose.theta
+
+        angle_error = math.atan2(
+            math.sin(angle_error),
+            math.cos(angle_error)
+        )
+
+        msg = Twist()
+
+        if distance < 0.3:
+            msg.linear.x = 0.0
+            msg.angular.z = 0.0
+
+        else:
+            msg.linear.x = min(1.5 * distance, 2.0) * max(
+                0.0, math.cos(angle_error)
+            )
+
+            msg.angular.z = 4.0 * angle_error
+
+        self.publisher.publish(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+
+    node = TurtleFollower()
+
+    rclpy.spin(node)
+
+    node.destroy_node()
+    rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
